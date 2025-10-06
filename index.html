@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多设备同步接龙网站</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <style>
+        :root {
+            --primary-color: #4a6fa5;
+            --secondary-color: #6b8cbc;
+            --light-color: #f5f7fa;
+            --dark-color: #333;
+            --success-color: #28a745;
+            --danger-color: #dc3545;
+        }
+        
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: var(--dark-color);
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 25px;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            color: var(--primary-color);
+            margin-bottom: 10px;
+        }
+        
+        .description {
+            color: #666;
+            margin-bottom: 15px;
+        }
+        
+        .card {
+            background-color: white;
+            border-radius: 10px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        
+        h2 {
+            color: var(--primary-color);
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+        }
+        
+        input, textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-family: inherit;
+            font-size: 16px;
+        }
+        
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+        }
+        
+        .chain-list {
+            list-style: none;
+        }
+        
+        .chain-item {
+            background-color: var(--light-color);
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 5px;
+            border-left: 4px solid var(--primary-color);
+        }
+        
+        .chain-meta {
+            font-size: 0.85rem;
+            color: #666;
+            margin-top: 5px;
+        }
+        
+        .status {
+            padding: 12px;
+            border-radius: 5px;
+            margin: 10px 0;
+            text-align: center;
+        }
+        
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .sync-info {
+            background-color: #e7f3ff;
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 15px;
+            text-align: center;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>多设备同步接龙网站</h1>
+            <p class="description">此接龙数据会实时同步到所有设备，使用Firebase实现数据共享</p>
+            <div class="sync-info">
+                <strong>实时同步状态:</strong> <span id="syncStatus">正在连接...</span>
+            </div>
+        </header>
+        
+        <div class="card">
+            <h2>添加接龙项目</h2>
+            <div class="form-group">
+                <label for="userName">您的姓名</label>
+                <input type="text" id="userName" placeholder="请输入您的姓名">
+            </div>
+            
+            <div class="form-group">
+                <label for="chainItem">接龙内容</label>
+                <textarea id="chainItem" placeholder="请输入您的接龙内容..."></textarea>
+            </div>
+            
+            <button id="addChainItem">添加接龙</button>
+        </div>
+        
+        <div class="card">
+            <h2>接龙列表 <span id="chainCount">(0)</span></h2>
+            <ul id="chainList" class="chain-list">
+                <li>正在加载接龙数据...</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // Firebase配置 - 您需要替换为您的Firebase项目配置
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT.firebaseapp.com",
+            databaseURL: "https://YOUR_PROJECT.firebaseio.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+        
+        // 初始化Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+        
+        // DOM元素
+        const userNameInput = document.getElementById('userName');
+        const chainItemInput = document.getElementById('chainItem');
+        const addChainButton = document.getElementById('addChainItem');
+        const chainList = document.getElementById('chainList');
+        const chainCount = document.getElementById('chainCount');
+        const syncStatus = document.getElementById('syncStatus');
+        
+        // 监听接龙数据变化
+        database.ref('chainItems').on('value', (snapshot) => {
+            const data = snapshot.val();
+            updateChainList(data);
+            syncStatus.textContent = '已连接 - 数据实时同步中';
+            syncStatus.style.color = 'green';
+        }, (error) => {
+            console.error('数据同步错误:', error);
+            syncStatus.textContent = '同步失败 - ' + error.message;
+            syncStatus.style.color = 'red';
+        });
+        
+        // 添加接龙项目
+        addChainButton.addEventListener('click', () => {
+            const userName = userNameInput.value.trim();
+            const chainItem = chainItemInput.value.trim();
+            
+            if (!userName || !chainItem) {
+                alert('请填写姓名和接龙内容');
+                return;
+            }
+            
+            const newItem = {
+                userName: userName,
+                content: chainItem,
+                timestamp: Date.now(),
+                date: new Date().toLocaleString()
+            };
+            
+            // 保存到Firebase
+            database.ref('chainItems').push(newItem)
+                .then(() => {
+                    // 清空输入框
+                    userNameInput.value = '';
+                    chainItemInput.value = '';
+                    
+                    // 显示成功消息
+                    showStatus('接龙添加成功！', 'success');
+                })
+                .catch((error) => {
+                    console.error('保存失败:', error);
+                    showStatus('保存失败: ' + error.message, 'error');
+                });
+        });
+        
+        // 更新接龙列表
+        function updateChainList(data) {
+            chainList.innerHTML = '';
+            
+            if (!data) {
+                chainList.innerHTML = '<li>暂无接龙内容</li>';
+                chainCount.textContent = '(0)';
+                return;
+            }
+            
+            // 转换为数组并排序
+            const items = Object.values(data);
+            items.sort((a, b) => a.timestamp - b.timestamp);
+            
+            // 更新计数
+            chainCount.textContent = `(${items.length})`;
+            
+            // 渲染列表
+            items.forEach((item, index) => {
+                const li = document.createElement('li');
+                li.className = 'chain-item';
+                li.innerHTML = `
+                    <div><strong>${index + 1}. ${item.userName}</strong></div>
+                    <div>${item.content}</div>
+                    <div class="chain-meta">${item.date}</div>
+                `;
+                chainList.appendChild(li);
+            });
+        }
+        
+        // 显示状态消息
+        function showStatus(message, type) {
+            const statusDiv = document.createElement('div');
+            statusDiv.className = `status ${type}`;
+            statusDiv.textContent = message;
+            
+            document.querySelector('.card').prepend(statusDiv);
+            
+            setTimeout(() => {
+                statusDiv.remove();
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
